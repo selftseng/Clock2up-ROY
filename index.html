@@ -729,7 +729,7 @@
         renderClockHands(state.targetTotalMinutes, null);
 
         const scene = LIFE_SCENES_LVL1[Math.floor(Math.random() * LIFE_SCENES_LVL1.length)];
-        qMain.innerHTML = `${scene.period}小軒<span class="text-orange-600">${scene.event}</span>，鐘面是幾時幾分？`;
+        qMain.innerHTML = `${scene.period} Roy <span class="text-orange-600">${scene.event}</span>，鐘面是幾時幾分？`;
         buildLevel1Options(state.targetTotalMinutes);
 
         if (minute >= 45) {
