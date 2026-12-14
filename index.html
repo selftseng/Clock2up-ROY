@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>小小時間探險家 - 康軒二上幾時幾分</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入圓體與清晰繁體中文字型 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* 手機直立單屏架構：強制 100dvh 且禁止整頁捲動 */
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      overscroll-behavior: none;
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+      background: linear-gradient(160deg, #FEF9C3 0%, #FFEDD5 52%, #E0F2FE 100%);
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 主應用程式直立安全區容器 */
+    #app-shell {
+      height: 100dvh;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding-top: max(6px, env(safe-area-inset-top));
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      padding-left: max(10px, env(safe-area-inset-left));
+      padding-right: max(10px, env(safe-area-inset-right));
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 立體糖果按壓回饋 */
+    .btn-candy {
+      transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.1s ease;
+    }
+    .btn-candy:active:not(:disabled) {
+      transform: translateY(3px) scale(0.97);
+    }
+
+    /* 水豚吉祥物輕微彈跳 */
+    @keyframes floatBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    .mascot-bob {
+      animation: floatBob 2.4s ease-in-out infinite;
+    }
+
+    /* 彈出慶祝動畫 */
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0; }
+      70% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* 答錯輕微搖晃 */
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shakeX 0.35s ease-in-out;
+    }
+
+    /* 時鐘 SVG 觸控防捲動與發光提示 */
+    #clock-svg {
+      touch-action: none;
+    }
+    .draggable-hand {
+      cursor: grab;
+      transition: filter 0.12s ease;
+    }
+    .draggable-hand:hover, .draggable-hand.dragging {
+      cursor: grabbing;
+      filter: drop-shadow(0px 0px 7px rgba(37, 99, 235, 0.8));
+    }
+
+    /* 彩帶飄落 */
+    @keyframes confettiFall {
+      0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(520px) rotate(720deg); opacity: 0; }
+    }
+    .confetti-piece {
+      position: absolute;
+      width: 9px;
+      height: 14px;
+      border-radius: 3px;
+      animation: confettiFall 2.4s linear forwards;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 手機直立單屏主容器 (100dvh, max-width 480px) -->
+  <div id="app-shell">
+
+    <!-- 1. 頂部精簡控制列：標題、康軒二上徽章、刻度提示與音效積分 -->
+    <header class="shrink-0 h-10 bg-white/95 backdrop-blur-md rounded-2xl shadow-sm border-2 border-amber-200 px-2.5 flex items-center justify-between gap-1">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-base leading-none">⏰</span>
+        <span class="font-black text-amber-900 text-xs sm:text-sm truncate">小小時間探險家</span>
+        <span class="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
+          康軒二上
+        </span>
+      </div>
+
+      <!-- 右側：刻度提示開關、靜音與星星積分 -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="toggle-hint-btn" onclick="toggleMinuteHints()" title="顯示/隱藏外圈5分一數刻度" class="h-7 px-2 rounded-xl bg-sky-100 active:bg-sky-200 text-sky-800 border border-sky-300 text-[11px] font-black flex items-center gap-0.5">
+          <span>💡</span>
+          <span>刻度提示</span>
+        </button>
+        <button id="sound-btn" onclick="toggleSound()" title="音效開關" class="w-7 h-7 rounded-xl bg-amber-100 active:bg-amber-200 text-amber-800 border border-amber-300 flex items-center justify-center text-xs">
+          🔊
+        </button>
+        <div class="h-7 bg-yellow-100 border border-yellow-400 rounded-xl px-2 flex items-center gap-0.5">
+          <span class="text-xs">⭐</span>
+          <span id="total-stars" class="font-black text-amber-900 text-xs">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 1.5 三關切換標籤列 -->
+    <nav class="shrink-0 mt-1 grid grid-cols-3 gap-1 bg-white/80 p-1 rounded-xl border border-amber-200 shadow-2xs" aria-label="康軒二上單元關卡切換">
+      <button id="nav-lvl-1" onclick="switchLevel(1)" class="py-1 px-1 rounded-lg text-[11px] sm:text-xs font-black transition-all truncate">
+        1.認識幾時幾分
+      </button>
+      <button id="nav-lvl-2" onclick="switchLevel(2)" class="py-1 px-1 rounded-lg text-[11px] sm:text-xs font-black transition-all truncate">
+        2.動手撥鐘面
+      </button>
+      <button id="nav-lvl-3" onclick="switchLevel(3)" class="py-1 px-1 rounded-lg text-[11px] sm:text-xs font-black transition-all truncate">
+        3.會是幾時幾分
+      </button>
+    </nav>
+
+    <!-- 2. 緊湊型生活情境題目與水豚引導卡 -->
+    <section id="prompt-card" class="shrink-0 mt-1.5 bg-white/95 rounded-2xl border-2 border-sky-200 shadow-sm px-3 py-2 flex flex-col gap-1 transition-colors">
+      <!-- 第一列：單元活動標籤、進度星星與連勝 -->
+      <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-500">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="level-badge" class="shrink-0 px-2 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-black">第1關</span>
+          <span id="level-subtitle" class="text-slate-600 truncate">活動一：幾時幾分</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span id="combo-badge" class="hidden px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-black">🔥連對2</span>
+          <div id="progress-stars" class="flex items-center gap-0.5"></div>
+        </div>
+      </div>
+
+      <!-- 第二列：水豚小老師 + 清晰大字情境題目 -->
+      <div class="flex items-center gap-2.5">
+        <div class="mascot-bob shrink-0 w-10 h-10 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center shadow-inner relative">
+          <span id="mascot-emoji" class="text-2xl leading-none">🦫</span>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div id="question-main" class="text-sm sm:text-base font-black text-slate-800 leading-snug">
+            現在是幾時幾分？
+          </div>
+          <p id="feedback-text" class="text-[11px] font-bold text-amber-700 leading-snug mt-0.5 line-clamp-2">
+            先看短針指到哪裡，再5分一數看長針喔！
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 中央自適應大時鐘舞台 (flex-1 min-h-0 動態縮放) -->
+    <main id="clock-stage" class="flex-1 min-h-0 w-full flex flex-col items-center justify-center py-1 relative">
+      <!-- 由 JS 動態設定寬高為正圓的包裝盒 -->
+      <div id="clock-box" class="relative flex items-center justify-center">
+        <svg id="clock-svg" viewBox="0 0 320 320" class="w-full h-full drop-shadow-md">
+          <!-- 錶殼 -->
+          <circle cx="160" cy="160" r="155" fill="#F59E0B" />
+          <circle cx="160" cy="160" r="147" fill="#FBBF24" />
+          <circle cx="160" cy="160" r="137" fill="#FFFFFF" stroke="#D97706" stroke-width="3" />
+          <!-- 內圈淡色導引環 -->
+          <circle cx="160" cy="160" r="100" fill="none" stroke="#F1F5F9" stroke-width="18" />
+
+          <!-- 動態刻度、分鐘提示與小時數字 -->
+          <g id="clock-ticks"></g>
+          <g id="clock-minute-hints"></g>
+          <g id="clock-numbers"></g>
+
+          <!-- 第 3 關起始時刻參考虛線指針 -->
+          <g id="ghost-hands" class="hidden opacity-35 pointer-events-none">
+            <line id="ghost-hour" x1="160" y1="160" x2="160" y2="95" stroke="#EF4444" stroke-width="7" stroke-linecap="round" stroke-dasharray="4 4" />
+            <line id="ghost-minute" x1="160" y1="160" x2="160" y2="52" stroke="#2563EB" stroke-width="5" stroke-linecap="round" stroke-dasharray="4 4" />
+          </g>
+
+          <!-- 時針（短針 - 紅色，加大透明觸控熱區） -->
+          <g id="hour-hand-group" class="draggable-hand">
+            <line x1="160" y1="175" x2="160" y2="82" stroke="transparent" stroke-width="34" stroke-linecap="round" />
+            <line x1="160" y1="172" x2="160" y2="88" stroke="#EF4444" stroke-width="11" stroke-linecap="round" />
+            <circle cx="160" cy="92" r="5" fill="#FCA5A5" />
+          </g>
+
+          <!-- 分針（長針 - 藍色，加大透明觸控熱區） -->
+          <g id="minute-hand-group" class="draggable-hand">
+            <line x1="160" y1="178" x2="160" y2="38" stroke="transparent" stroke-width="34" stroke-linecap="round" />
+            <line x1="160" y1="176" x2="160" y2="46" stroke="#2563EB" stroke-width="7" stroke-linecap="round" />
+            <circle cx="160" cy="50" r="4.5" fill="#93C5FD" />
+          </g>
+
+          <!-- 中心固定軸 -->
+          <circle cx="160" cy="160" r="11" fill="#F59E0B" stroke="#FFFFFF" stroke-width="2.5" />
+          <circle cx="160" cy="160" r="4.5" fill="#78350F" />
+        </svg>
+      </div>
+
+      <!-- 精簡圖例與即時讀數列（緊貼時鐘下方） -->
+      <div class="shrink-0 mt-1 flex items-center justify-center gap-2.5 bg-white/90 px-3 py-0.5 rounded-full border border-amber-200 text-[11px] font-extrabold">
+        <span class="flex items-center gap-1 text-rose-600">
+          <i class="inline-block w-3 h-2 rounded-full bg-rose-500"></i>短針=時
+        </span>
+        <span class="flex items-center gap-1 text-blue-600">
+          <i class="inline-block w-4 h-1.5 rounded-full bg-blue-600"></i>長針=分
+        </span>
+        <span id="live-readout-pill" class="hidden text-indigo-800 bg-indigo-100 px-2 py-0.2 rounded-full font-black">
+          目前：<span id="live-clock-text">12時00分</span>
+        </span>
+      </div>
+    </main>
+
+    <!-- 4. 底部互動操作區（貼齊底部安全區，高度緊湊） -->
+    <footer class="shrink-0 w-full">
+      <!-- 第 1 關：2x2 網格大按鈕 -->
+      <div id="level1-controls" class="grid grid-cols-2 gap-2">
+        <!-- 由 JS 動態生成 4 個選項 -->
+      </div>
+
+      <!-- 第 2 關 & 第 3 關：微調按鈕列 + 確認答案大按鈕 -->
+      <div id="level23-controls" class="hidden flex flex-col gap-1.5 bg-white/90 p-2 rounded-2xl border-2 border-slate-200 shadow-sm">
+        <!-- 一排 6 個快捷微調按鈕 -->
+        <div class="grid grid-cols-6 gap-1">
+          <button onclick="adjustMinutes(-15)" class="btn-candy py-2 rounded-xl bg-indigo-100 active:bg-indigo-200 text-indigo-900 font-black text-xs border-b-2 border-indigo-300">
+            -15分
+          </button>
+          <button onclick="adjustMinutes(-5)" class="btn-candy py-2 rounded-xl bg-blue-100 active:bg-blue-200 text-blue-900 font-black text-xs border-b-2 border-blue-300">
+            -5分
+          </button>
+          <button onclick="adjustMinutes(-1)" class="btn-candy py-2 rounded-xl bg-sky-100 active:bg-sky-200 text-sky-900 font-black text-xs border-b-2 border-sky-300">
+            -1分
+          </button>
+          <button onclick="adjustMinutes(1)" class="btn-candy py-2 rounded-xl bg-sky-100 active:bg-sky-200 text-sky-900 font-black text-xs border-b-2 border-sky-300">
+            +1分
+          </button>
+          <button onclick="adjustMinutes(5)" class="btn-candy py-2 rounded-xl bg-blue-100 active:bg-blue-200 text-blue-900 font-black text-xs border-b-2 border-blue-300">
+            +5分
+          </button>
+          <button onclick="adjustMinutes(15)" class="btn-candy py-2 rounded-xl bg-indigo-100 active:bg-indigo-200 text-indigo-900 font-black text-xs border-b-2 border-indigo-300">
+            +15分
+          </button>
+        </div>
+
+        <!-- 主行動大按鈕：確認答案 -->
+        <button id="submit-clock-btn" onclick="checkClockAnswer()" class="btn-candy w-full py-2.5 rounded-xl bg-emerald-500 active:bg-emerald-600 text-white font-black text-base shadow-sm border-b-4 border-emerald-700 flex items-center justify-center gap-1.5">
+          <span>✅ 確認答案</span>
+        </button>
+      </div>
+
+      <!-- 答對後出現的「下一題」按鈕 -->
+      <button id="next-question-btn" onclick="nextQuestion()" class="hidden btn-candy w-full mt-1.5 py-2.5 rounded-xl bg-orange-500 active:bg-orange-600 text-white font-black text-base shadow-sm border-b-4 border-orange-700">
+        答對了！點我進下一題 ➔
+      </button>
+    </footer>
+
+    <!-- 過關 / 全破慶祝彈窗 -->
+    <div id="celebration-modal" class="hidden absolute inset-0 bg-amber-950/70 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+      <div id="confetti-container" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+      <div class="animate-pop bg-white rounded-3xl border-4 border-amber-300 w-full max-w-xs p-5 text-center shadow-2xl relative z-10">
+        <div id="modal-trophy" class="text-5xl mb-1.5">🏆</div>
+        <h3 id="modal-title" class="text-xl font-black text-amber-900 mb-1.5">第 1 關過關！</h3>
+        <p id="modal-desc" class="text-xs font-bold text-slate-600 mb-4 leading-relaxed">
+          你已經學會看懂鐘面「幾時幾分」了！
+        </p>
+        <div class="flex flex-col gap-2">
+          <button id="modal-primary-btn" onclick="handleModalPrimary()" class="btn-candy w-full py-3 rounded-2xl bg-emerald-500 text-white font-black text-base border-b-4 border-emerald-700">
+            挑戰下一關 🚀
+          </button>
+          <button onclick="replayCurrentLevel()" class="btn-candy w-full py-2 rounded-xl bg-amber-100 text-amber-900 font-extrabold text-xs border-b-2 border-amber-300">
+            再練習一次本關
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /**
+     * 小小時間探險家 - 康軒版國小數學二上第八單元「幾時幾分」(N-2-13)
+     */
+    const QUESTIONS_PER_LEVEL = 5;
+
+    let state = {
+      level: 1,
+      levelProgress: 0,
+      totalStars: 0,
+      combo: 0,
+      soundEnabled: true,
+      showMinuteHints: true,
+      isAnswered: false,
+      targetTotalMinutes: 180,
+      startTotalMinutes: 180,
+      deltaMinutes: 30,
+      lvl3Mode: 'minutes', // 'hours' (經過幾小時) 或 'minutes' (再過幾分鐘/幾分鐘前)
+      userTotalMinutes: 0
+    };
+
+    // 康軒二上生活情境題庫（貼近小二生日常作息與校外教學）
+    const LIFE_SCENES_LVL1 = [
+      { period: '上午', event: '背書包走進校門口' },
+      { period: '上午', event: '第一節下課去操場玩' },
+      { period: '上午', event: '全班一起排隊量身高' },
+      { period: '中午', event: '在教室享用營養午餐' },
+      { period: '下午', event: '整理書包準備排隊放學' },
+      { period: '下午', event: '在客廳看最喜歡的卡通' },
+      { period: '晚上', event: '刷牙洗臉準備上床睡覺' }
+    ];
+
+    const LIFE_SCENES_LVL2 = [
+      { period: '上午', event: '開始上體育課' },
+      { period: '上午', event: '到圖書館借故事書' },
+      { period: '下午', event: '戶外教學集合點名' },
+      { period: '下午', event: '開始寫今天的數學作業' },
+      { period: '晚上', event: '全家人一起吃晚餐' }
+    ];
+
+    // --- 動態計算中央時鐘正圓直徑，確保在任何直立手機螢幕都不溢出 ---
+    function resizeClockToFit() {
+      const stage = document.getElementById('clock-stage');
+      const clockBox = document.getElementById('clock-box');
+      if (!stage || !clockBox) return;
+
+      const availH = stage.clientHeight - 28;
+      const availW = stage.clientWidth - 12;
+      const size = Math.max(150, Math.min(availH, availW, 305));
+
+      clockBox.style.width = `${size}px`;
+      clockBox.style.height = `${size}px`;
+    }
+
+    // --- Web Audio API 輕快合成音效 ---
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, type = 'sine', duration = 0.14, delay = 0, gainVal = 0.14) {
+      if (!state.soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + delay);
+        osc.stop(audioCtx.currentTime + delay + duration);
+      } catch (e) {}
+    }
+
+    function playSound(type) {
+      if (!state.soundEnabled) return;
+      if (type === 'tick') {
+        playTone(720, 'triangle', 0.035, 0, 0.05);
+      } else if (type === 'correct') {
+        playTone(523.25, 'sine', 0.13, 0, 0.16);
+        playTone(659.25, 'sine', 0.13, 0.09, 0.16);
+        playTone(783.99, 'sine', 0.22, 0.18, 0.2);
+      } else if (type === 'wrong') {
+        playTone(250, 'sawtooth', 0.16, 0, 0.1);
+        playTone(200, 'sawtooth', 0.22, 0.14, 0.1);
+      } else if (type === 'levelup') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => playTone(n, 'triangle', 0.2, i * 0.1, 0.18));
+      }
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      document.getElementById('sound-btn').textContent = state.soundEnabled ? '🔊' : '🔇';
+      if (state.soundEnabled) playSound('tick');
+    }
+
+    // --- 台灣國小數學標準「幾時幾分」換算與格式化 ---
+    function normalizeMinutes(mins) {
+      return ((mins % 720) + 720) % 720;
+    }
+
+    function getHourAndMinute(totalMins) {
+      const m = normalizeMinutes(totalMins);
+      let h = Math.floor(m / 60);
+      if (h === 0) h = 12;
+      return { hour: h, minute: m % 60 };
+    }
+
+    // 康軒二上課本標準讀法：「幾時幾分」（例如：8時35分、3時05分、10時整 / 10時00分）
+    function formatKangHsuanTime(totalMins, useZeroPad = true) {
+      const { hour, minute } = getHourAndMinute(totalMins);
+      if (minute === 0) {
+        return `${hour}時00分`;
+      }
+      const minStr = useZeroPad && minute < 10 ? `0${minute}` : `${minute}`;
+      return `${hour}時${minStr}分`;
+    }
+
+    function formatDigitalTime(totalMins) {
+      const { hour, minute } = getHourAndMinute(totalMins);
+      return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    }
+
+    // --- 繪製 SVG 鐘面刻度與數字 ---
+    function buildClockFace() {
+      const ticksGroup = document.getElementById('clock-ticks');
+      const numbersGroup = document.getElementById('clock-numbers');
+      const hintsGroup = document.getElementById('clock-minute-hints');
+      ticksGroup.innerHTML = '';
+      numbersGroup.innerHTML = '';
+      hintsGroup.innerHTML = '';
+
+      const cx = 160, cy = 160;
+
+      for (let i = 0; i < 60; i++) {
+        const rad = (i * 6 - 90) * (Math.PI / 180);
+        const isHourMark = i % 5 === 0;
+        const rOuter = 131;
+        const rInner = isHourMark ? 117 : 124;
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', cx + rInner * Math.cos(rad));
+        line.setAttribute('y1', cy + rInner * Math.sin(rad));
+        line.setAttribute('x2', cx + rOuter * Math.cos(rad));
+        line.setAttribute('y2', cy + rOuter * Math.sin(rad));
+        line.setAttribute('stroke', isHourMark ? '#B45309' : '#CBD5E1');
+        line.setAttribute('stroke-width', isHourMark ? '3.5' : '1.8');
+        line.setAttribute('stroke-linecap', 'round');
+        ticksGroup.appendChild(line);
+
+        if (isHourMark) {
+          const hintR = 142;
+          const hintText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          hintText.setAttribute('x', cx + hintR * Math.cos(rad));
+          hintText.setAttribute('y', cy + hintR * Math.sin(rad));
+          hintText.setAttribute('text-anchor', 'middle');
+          hintText.setAttribute('dominant-baseline', 'central');
+          hintText.setAttribute('fill', '#0284C7');
+          hintText.setAttribute('font-size', '10');
+          hintText.setAttribute('font-weight', '800');
+          hintText.textContent = i === 0 ? '00' : String(i).padStart(2, '0');
+          hintsGroup.appendChild(hintText);
+        }
+      }
+
+      for (let h = 1; h <= 12; h++) {
+        const rad = (h * 30 - 90) * (Math.PI / 180);
+        const rNum = 95;
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', cx + rNum * Math.cos(rad));
+        text.setAttribute('y', cy + rNum * Math.sin(rad));
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('dominant-baseline', 'central');
+        text.setAttribute('fill', '#1E293B');
+        text.setAttribute('font-size', '23');
+        text.setAttribute('font-weight', '900');
+        text.textContent = h;
+        numbersGroup.appendChild(text);
+      }
+    }
+
+    function toggleMinuteHints() {
+      state.showMinuteHints = !state.showMinuteHints;
+      const hintsGroup = document.getElementById('clock-minute-hints');
+      const btn = document.getElementById('toggle-hint-btn');
+      if (state.showMinuteHints) {
+        hintsGroup.classList.remove('hidden');
+        btn.classList.replace('bg-slate-100', 'bg-sky-100');
+        btn.classList.replace('text-slate-500', 'text-sky-800');
+      } else {
+        hintsGroup.classList.add('hidden');
+        btn.classList.replace('bg-sky-100', 'bg-slate-100');
+        btn.classList.replace('text-sky-800', 'text-slate-500');
+      }
+      playSound('tick');
+    }
+
+    // --- 渲染指針位置 ---
+    function renderClockHands(totalMins, ghostMins = null) {
+      const m = normalizeMinutes(totalMins);
+      const minuteAngle = (m % 60) * 6;
+      const hourAngle = (m / 60) * 30;
+
+      document.getElementById('minute-hand-group').setAttribute('transform', `rotate(${minuteAngle} 160 160)`);
+      document.getElementById('hour-hand-group').setAttribute('transform', `rotate(${hourAngle} 160 160)`);
+      document.getElementById('live-clock-text').textContent = formatKangHsuanTime(m);
+
+      const ghostGroup = document.getElementById('ghost-hands');
+      if (ghostMins !== null) {
+        const gm = normalizeMinutes(ghostMins);
+        document.getElementById('ghost-minute').setAttribute('transform', `rotate(${(gm % 60) * 6} 160 160)`);
+        document.getElementById('ghost-hour').setAttribute('transform', `rotate(${(gm / 60) * 30} 160 160)`);
+        ghostGroup.classList.remove('hidden');
+      } else {
+        ghostGroup.classList.add('hidden');
+      }
+    }
+
+    // --- 手指觸控 / 滑鼠拖曳指針邏輯 ---
+    let dragMode = null;
+
+    function getPointerAngleFromCenter(clientX, clientY) {
+      const svg = document.getElementById('clock-svg');
+      const rect = svg.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let deg = Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI) + 90;
+      if (deg < 0) deg += 360;
+      return deg;
+    }
+
+    function setupClockDragInteraction() {
+      const svg = document.getElementById('clock-svg');
+      const hourGroup = document.getElementById('hour-hand-group');
+      const minuteGroup = document.getElementById('minute-hand-group');
+
+      function startDrag(mode, clientX, clientY) {
+        if (state.level === 1 || state.isAnswered) return;
+        dragMode = mode;
+        if (mode === 'hour') hourGroup.classList.add('dragging');
+        if (mode === 'minute') minuteGroup.classList.add('dragging');
+        handleDragMove(clientX, clientY);
+      }
+
+      function handleDragMove(clientX, clientY) {
+        if (!dragMode) return;
+        const deg = getPointerAngleFromCenter(clientX, clientY);
+
+        if (dragMode === 'minute') {
+          const newMin = Math.round(deg / 6) % 60;
+          const oldMin = state.userTotalMinutes % 60;
+          let diff = newMin - oldMin;
+          if (diff < -30) diff += 60;
+          if (diff > 30) diff -= 60;
+
+          if (diff !== 0) {
+            state.userTotalMinutes = normalizeMinutes(state.userTotalMinutes + diff);
+            renderClockHands(state.userTotalMinutes, state.level === 3 ? state.startTotalMinutes : null);
+            playSound('tick');
+          }
+        } else if (dragMode === 'hour') {
+          const newHour = Math.round(deg / 30) % 12;
+          const curMin = state.userTotalMinutes % 60;
+          const updated = newHour * 60 + curMin;
+          if (updated !== state.userTotalMinutes) {
+            state.userTotalMinutes = updated;
+            renderClockHands(state.userTotalMinutes, state.level === 3 ? state.startTotalMinutes : null);
+            playSound('tick');
+          }
+        }
+      }
+
+      function endDrag() {
+        dragMode = null;
+        hourGroup.classList.remove('dragging');
+        minuteGroup.classList.remove('dragging');
+      }
+
+      hourGroup.addEventListener('mousedown', (e) => { e.stopPropagation(); startDrag('hour', e.clientX, e.clientY); });
+      minuteGroup.addEventListener('mousedown', (e) => { e.stopPropagation(); startDrag('minute', e.clientX, e.clientY); });
+      svg.addEventListener('mousedown', (e) => { startDrag('minute', e.clientX, e.clientY); });
+
+      window.addEventListener('mousemove', (e) => { if (dragMode) handleDragMove(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', endDrag);
+
+      hourGroup.addEventListener('touchstart', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        startDrag('hour', e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: false });
+
+      minuteGroup.addEventListener('touchstart', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        startDrag('minute', e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: false });
+
+      svg.addEventListener('touchstart', (e) => {
+        if (state.level === 1 || state.isAnswered) return;
+        e.preventDefault();
+        startDrag('minute', e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: false });
+
+      window.addEventListener('touchmove', (e) => {
+        if (!dragMode) return;
+        handleDragMove(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: false });
+
+      window.addEventListener('touchend', endDrag);
+    }
+
+    function adjustMinutes(delta) {
+      if (state.isAnswered) return;
+      state.userTotalMinutes = normalizeMinutes(state.userTotalMinutes + delta);
+      renderClockHands(state.userTotalMinutes, state.level === 3 ? state.startTotalMinutes : null);
+      playSound('tick');
+    }
+
+    // --- UI 狀態更新 ---
+    function updateHeaderUI() {
+      document.getElementById('total-stars').textContent = state.totalStars;
+
+      [1, 2, 3].forEach((lvl) => {
+        const btn = document.getElementById(`nav-lvl-${lvl}`);
+        if (lvl === state.level) {
+          btn.className = 'py-1 px-1 rounded-lg text-[11px] sm:text-xs font-black bg-amber-500 text-white shadow-sm truncate';
+        } else {
+          btn.className = 'py-1 px-1 rounded-lg text-[11px] sm:text-xs font-extrabold text-amber-800 hover:bg-amber-100 truncate';
+        }
+      });
+
+      const starsContainer = document.getElementById('progress-stars');
+      starsContainer.innerHTML = '';
+      for (let i = 0; i < QUESTIONS_PER_LEVEL; i++) {
+        const s = document.createElement('span');
+        s.textContent = i < state.levelProgress ? '⭐' : '☆';
+        s.className = i < state.levelProgress ? 'text-xs' : 'text-xs text-slate-300';
+        starsContainer.appendChild(s);
+      }
+
+      const comboBadge = document.getElementById('combo-badge');
+      if (state.combo >= 2) {
+        comboBadge.textContent = `🔥連對${state.combo}`;
+        comboBadge.classList.remove('hidden');
+      } else {
+        comboBadge.classList.add('hidden');
+      }
+    }
+
+    function setFeedback(emoji, msg, tone = 'normal') {
+      const card = document.getElementById('prompt-card');
+      const emojiEl = document.getElementById('mascot-emoji');
+      const textEl = document.getElementById('feedback-text');
+
+      emojiEl.textContent = emoji;
+      textEl.textContent = msg;
+
+      card.classList.remove('border-sky-200', 'bg-white/95', 'border-emerald-400', 'bg-emerald-50', 'border-rose-400', 'bg-rose-50', 'animate-shake');
+      textEl.classList.remove('text-amber-700', 'text-emerald-700', 'text-rose-700');
+
+      if (tone === 'success') {
+        card.classList.add('border-emerald-400', 'bg-emerald-50');
+        textEl.classList.add('text-emerald-700');
+      } else if (tone === 'error') {
+        card.classList.add('border-rose-400', 'bg-rose-50', 'animate-shake');
+        textEl.classList.add('text-rose-700');
+      } else {
+        card.classList.add('border-sky-200', 'bg-white/95');
+        textEl.classList.add('text-amber-700');
+      }
+    }
+
+    // --- 產生題目（嚴格對齊康軒二上第八單元「幾時幾分」） ---
+    function generateQuestion() {
+      state.isAnswered = false;
+      document.getElementById('next-question-btn').classList.add('hidden');
+      const submitBtn = document.getElementById('submit-clock-btn');
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('opacity-50');
+
+      const lvl1Panel = document.getElementById('level1-controls');
+      const lvl23Panel = document.getElementById('level23-controls');
+      const livePill = document.getElementById('live-readout-pill');
+      const badge = document.getElementById('level-badge');
+      const subtitle = document.getElementById('level-subtitle');
+      const qMain = document.getElementById('question-main');
+
+      if (state.level === 1) {
+        // 【第一關】康軒二上「活動一＆二：幾時幾分」（涵蓋 5分一數、1分一數、接近整點陷阱）
+        badge.textContent = '第1關';
+        badge.className = 'shrink-0 px-2 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-black';
+        subtitle.textContent = '單元：幾時幾分（5分與1分一數）';
+
+        lvl1Panel.classList.remove('hidden');
+        lvl23Panel.classList.add('hidden');
+        livePill.classList.add('hidden');
+
+        const hour = Math.floor(Math.random() * 12);
+        let minute = 0;
+
+        // 題型分層設計（符合康軒二上段考高頻考點）：
+        // 第1~2題：5分一數（大格）
+        // 第3~4題：1分一數（小格，如 23分、47分）
+        // 第5題（或隨機穿插）：段考必考「接近整點陷阱」（45、50、55、58分，短針非常靠近下一個數字）
+        if (state.levelProgress === 0 || state.levelProgress === 1) {
+          minute = (Math.floor(Math.random() * 11) + 1) * 5; // 5 ~ 55
+        } else if (state.levelProgress === 2 || state.levelProgress === 3) {
+          const base5 = Math.floor(Math.random() * 11) * 5;
+          const offset1 = Math.floor(Math.random() * 4) + 1; // 1~4 小格
+          minute = (base5 + offset1) % 60;
+        } else {
+          const nearHourMins = [45, 50, 52, 55, 57, 58];
+          minute = nearHourMins[Math.floor(Math.random() * nearHourMins.length)];
+        }
+
+        state.targetTotalMinutes = hour * 60 + minute;
+        renderClockHands(state.targetTotalMinutes, null);
+
+        const scene = LIFE_SCENES_LVL1[Math.floor(Math.random() * LIFE_SCENES_LVL1.length)];
+        qMain.innerHTML = `${scene.period}小軒<span class="text-orange-600">${scene.event}</span>，鐘面是幾時幾分？`;
+        buildLevel1Options(state.targetTotalMinutes);
+
+        if (minute >= 45) {
+          setFeedback('🦫', '仔細看喔！短針還沒走到下一個數字，是幾時幾分呢？');
+        } else if (minute % 5 !== 0) {
+          setFeedback('🦫', '先5分一數到大格，再1分一數往後數小格喔！');
+        } else {
+          setFeedback('🦫', '先看紅色短針，再5分一數看藍色長針！');
+        }
+
+      } else if (state.level === 2) {
+        // 【第二關】動手撥鐘面（包含 5分一數 與 1分一數）
+        badge.textContent = '第2關';
+        badge.className = 'shrink-0 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-black';
+        subtitle.textContent = '活動：撥出指定幾時幾分';
+
+        lvl1Panel.classList.add('hidden');
+        lvl23Panel.classList.remove('hidden');
+        livePill.classList.remove('hidden');
+
+        const hour = Math.floor(Math.random() * 12);
+        const minute = state.levelProgress < 2
+          ? Math.floor(Math.random() * 12) * 5
+          : (Math.floor(Math.random() * 12) * 5 + (Math.floor(Math.random() * 4) + 1)) % 60;
+
+        state.targetTotalMinutes = hour * 60 + minute;
+        // 起始指針設在整點，方便小二生練習先撥時針或轉分針
+        state.userTotalMinutes = ((hour + 6) % 12) * 60;
+        renderClockHands(state.userTotalMinutes, null);
+
+        const scene = LIFE_SCENES_LVL2[Math.floor(Math.random() * LIFE_SCENES_LVL2.length)];
+        const timeStr = formatKangHsuanTime(state.targetTotalMinutes);
+        qMain.innerHTML = `${scene.period} <span class="text-blue-600 underline decoration-amber-400">${timeStr}</span> ${scene.event}，請撥出鐘面！`;
+        setFeedback('🦫', '轉動長針撥出時刻，也可按下方按鈕微調1分或5分！');
+
+      } else if (state.level === 3) {
+        // 【第三關】康軒二上核心：「活動三：經過幾小時」與「活動四：會是幾時幾分」
+        badge.textContent = '第3關';
+        badge.className = 'shrink-0 px-2 py-0.5 rounded-full bg-purple-600 text-white text-[10px] font-black';
+
+        lvl1Panel.classList.add('hidden');
+        lvl23Panel.classList.remove('hidden');
+        livePill.classList.remove('hidden');
+
+        // 題型配置：第 1 題考「經過幾小時 / 幾小時前」，第 2~5 題考「再過幾分鐘 / 幾分鐘前（含跨整點）」
+        const isHourStep = state.levelProgress === 0 || (state.levelProgress === 3 && Math.random() < 0.4);
+
+        if (isHourStep) {
+          state.lvl3Mode = 'hours';
+          subtitle.textContent = '活動三：經過幾小時';
+
+          const startHour = Math.floor(Math.random() * 12);
+          const startMin = Math.floor(Math.random() * 12) * 5;
+          state.startTotalMinutes = startHour * 60 + startMin;
+
+          const hourDeltas = [1, 2, 3, -1, -2];
+          const hDelta = hourDeltas[Math.floor(Math.random() * hourDeltas.length)];
+          state.deltaMinutes = hDelta * 60;
+          state.targetTotalMinutes = normalizeMinutes(state.startTotalMinutes + state.deltaMinutes);
+
+          state.userTotalMinutes = state.startTotalMinutes;
+          renderClockHands(state.userTotalMinutes, state.startTotalMinutes);
+
+          const startText = formatKangHsuanTime(state.startTotalMinutes);
+          const absH = Math.abs(hDelta);
+
+          if (hDelta > 0) {
+            qMain.innerHTML = `現在是 <span class="text-indigo-700">${startText}</span>，經過 <span class="text-emerald-600">${absH} 小時後</span>是幾時幾分？`;
+            setFeedback('🦫', `經過 ${absH} 小時，短針順時針走 ${absH} 大格，長針不動喔！`);
+          } else {
+            qMain.innerHTML = `現在是 <span class="text-indigo-700">${startText}</span>，<span class="text-rose-600">${absH} 小時前</span>是幾時幾分？`;
+            setFeedback('🦫', `${absH} 小時前，短針逆時針退回 ${absH} 大格，長針不動喔！`);
+          }
+
+        } else {
+          state.lvl3Mode = 'minutes';
+          subtitle.textContent = '活動四：會是幾時幾分（點數鐘面）';
+
+          // 第 2 題為不跨整點基礎題，第 3~5 題提高「跨整點進位／退位」高頻考題比例
+          const forceCrossHour = state.levelProgress >= 2;
+          let startHour = Math.floor(Math.random() * 12);
+          let startMin = 0;
+          let delta = 15;
+
+          if (forceCrossHour) {
+            // 設計跨整點題目（例如 9時45分 + 20分 = 10時05分；或 3時10分 - 25分 = 2時45分）
+            const crossCases = [
+              { sMin: 45, d: 20 }, { sMin: 40, d: 25 }, { sMin: 50, d: 15 },
+              { sMin: 35, d: 30 }, { sMin: 45, d: 30 }, { sMin: 55, d: 20 },
+              { sMin: 10, d: -20 }, { sMin: 15, d: -25 }, { sMin: 5, d: -15 },
+              { sMin: 20, d: -30 }, { sMin: 10, d: -25 }
+            ];
+            const picked = crossCases[Math.floor(Math.random() * crossCases.length)];
+            startMin = picked.sMin;
+            delta = picked.d;
+          } else {
+            // 不跨整點題目（例如 4時10分 + 25分 = 4時35分）
+            const nonCrossCases = [
+              { sMin: 10, d: 20 }, { sMin: 15, d: 25 }, { sMin: 5, d: 30 },
+              { sMin: 20, d: 15 }, { sMin: 45, d: -20 }, { sMin: 50, d: -25 },
+              { sMin: 35, d: -15 }
+            ];
+            const picked = nonCrossCases[Math.floor(Math.random() * nonCrossCases.length)];
+            startMin = picked.sMin;
+            delta = picked.d;
+          }
+
+          state.startTotalMinutes = startHour * 60 + startMin;
+          state.deltaMinutes = delta;
+          state.targetTotalMinutes = normalizeMinutes(state.startTotalMinutes + delta);
+
+          state.userTotalMinutes = state.startTotalMinutes;
+          renderClockHands(state.userTotalMinutes, state.startTotalMinutes);
+
+          const startText = formatKangHsuanTime(state.startTotalMinutes);
+          const absDelta = Math.abs(delta);
+
+          if (delta > 0) {
+            qMain.innerHTML = `現在是 <span class="text-indigo-700">${startText}</span>，再過 <span class="text-emerald-600">${absDelta} 分鐘</span>是幾時幾分？`;
+            setFeedback('🦫', `從虛線長針開始，順時針「5、10、15…」點數 ${absDelta} 分鐘！`);
+          } else {
+            qMain.innerHTML = `現在是 <span class="text-indigo-700">${startText}</span>，<span class="text-rose-600">${absDelta} 分鐘前</span>是幾時幾分？`;
+            setFeedback('🦫', `從虛線長針開始，逆時針往回點數 ${absDelta} 分鐘！`);
+          }
+        }
+      }
+
+      updateHeaderUI();
+      requestAnimationFrame(resizeClockToFit);
+    }
+
+    // --- 第 1 關 2x2 選項生成（含康軒二上段考三大誘答陷阱） ---
+    function buildLevel1Options(correctTotalMins) {
+      const container = document.getElementById('level1-controls');
+      container.innerHTML = '';
+
+      const { hour, minute } = getHourAndMinute(correctTotalMins);
+      const optionSet = new Set([normalizeMinutes(correctTotalMins)]);
+
+      // 誘答 1（段考第一名殺手）：接近整點看成下一個整點（例如 3時55分 誤看成 4時55分）
+      if (minute >= 35) {
+        optionSet.add(normalizeMinutes((hour % 12) * 60 + minute));
+      } else {
+        optionSet.add(normalizeMinutes(((hour + 10) % 12) * 60 + minute));
+      }
+
+      // 誘答 2：長短針看反（把短針當分針、長針當時針）
+      const swappedHour = Math.floor(minute / 5) % 12;
+      const swappedMin = (hour % 12) * 5;
+      optionSet.add(normalizeMinutes(swappedHour * 60 + swappedMin));
+
+      // 誘答 3：直接把長針指到的鐘面數字當成分鐘（例如長針指在 7 誤寫成 7分 而不是 35分）
+      if (minute >= 10 && minute % 5 === 0) {
+        const directBigNum = Math.floor(minute / 5);
+        optionSet.add(normalizeMinutes((hour % 12 === 0 ? 0 : hour) * 60 + directBigNum));
+      }
+
+      // 補足至 4 個不重複選項
+      while (optionSet.size < 4) {
+        const randH = (hour + optionSet.size) % 12;
+        const randM = (minute + optionSet.size * 5) % 60;
+        optionSet.add(normalizeMinutes(randH * 60 + randM));
+      }
+
+      const choices = Array.from(optionSet).slice(0, 4);
+      for (let i = choices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [choices[i], choices[j]] = [choices[j], choices[i]];
+      }
+
+      const labels = ['①', '②', '③', '④'];
+      choices.forEach((optMins, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-candy py-2.5 px-2.5 rounded-2xl bg-white active:bg-amber-50 border-2 border-amber-300 border-b-4 shadow-sm flex items-center justify-between';
+        btn.innerHTML = `
+          <div class="flex items-center gap-1.5">
+            <span class="w-6 h-6 rounded-lg bg-amber-400 text-white font-black text-xs flex items-center justify-center shrink-0">${labels[idx]}</span>
+            <span class="text-sm sm:text-base font-black text-slate-800">${formatKangHsuanTime(optMins)}</span>
+          </div>
+          <span class="text-[11px] font-extrabold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">${formatDigitalTime(optMins)}</span>
+        `;
+        btn.onclick = () => handleLevel1Choice(btn, optMins);
+        container.appendChild(btn);
+      });
+    }
+
+    function handleLevel1Choice(btnEl, selectedMins) {
+      if (state.isAnswered) return;
+
+      const targetM = normalizeMinutes(state.targetTotalMinutes);
+      if (selectedMins === targetM) {
+        state.isAnswered = true;
+        btnEl.classList.remove('bg-white', 'border-amber-300');
+        btnEl.classList.add('bg-emerald-500', 'border-emerald-700', 'text-white');
+        btnEl.querySelectorAll('span')[1].classList.replace('text-slate-800', 'text-white');
+        onQuestionSuccess(`答對了！鐘面時刻就是 ${formatKangHsuanTime(targetM)}！`);
+      } else {
+        state.combo = 0;
+        updateHeaderUI();
+        playSound('wrong');
+        btnEl.classList.add('bg-rose-100', 'border-rose-400', 'opacity-60');
+        btnEl.disabled = true;
+
+        const targetObj = getHourAndMinute(targetM);
+        const pickedObj = getHourAndMinute(selectedMins);
+        const nextHour = (targetObj.hour % 12) + 1;
+
+        // 針對康軒二上常見迷思概念給予精準診斷提示
+        if (pickedObj.hour === nextHour && pickedObj.minute === targetObj.minute && targetObj.minute >= 35) {
+          setFeedback('⚠️', `小心陷阱！短針還沒走到 ${nextHour} 喔，所以還是 ${targetObj.hour} 時多！`, 'error');
+        } else if (pickedObj.minute === Math.floor(targetObj.minute / 5) && targetObj.minute >= 10) {
+          setFeedback('💡', `長針指到 ${pickedObj.minute}，要「5分一數」算成 ${targetObj.minute} 分喔！`, 'error');
+        } else {
+          setFeedback('🤔', `再看一次：短針在 ${targetObj.hour} 和 ${nextHour} 之間，長針指在 ${targetObj.minute} 分！`, 'error');
+        }
+      }
+    }
+
+    // --- 第 2 關 & 第 3 關檢查答案 ---
+    function checkClockAnswer() {
+      if (state.isAnswered) return;
+
+      const userM = normalizeMinutes(state.userTotalMinutes);
+      const targetM = normalizeMinutes(state.targetTotalMinutes);
+
+      if (userM === targetM) {
+        state.isAnswered = true;
+        const submitBtn = document.getElementById('submit-clock-btn');
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-50');
+        onQuestionSuccess(`太棒了！正確時刻就是 ${formatKangHsuanTime(targetM)}！`);
+      } else {
+        state.combo = 0;
+        updateHeaderUI();
+        playSound('wrong');
+
+        if (state.level === 2) {
+          const tObj = getHourAndMinute(targetM);
+          setFeedback('😅', `目前撥到 ${formatKangHsuanTime(userM)}，請撥到 ${tObj.hour}時${String(tObj.minute).padStart(2, '0')}分 喔！`, 'error');
+        } else if (state.lvl3Mode === 'hours') {
+          const absH = Math.abs(state.deltaMinutes / 60);
+          const dirStr = state.deltaMinutes > 0 ? '順時針往後' : '逆時針往前';
+          setFeedback('🧐', `目前是 ${formatKangHsuanTime(userM)}，短針要從虛線${dirStr}走 ${absH} 大格喔！`, 'error');
+        } else {
+          const startObj = getHourAndMinute(state.startTotalMinutes);
+          const targetObj = getHourAndMinute(targetM);
+          const dirStr = state.deltaMinutes > 0 ? '往後點數' : '往前點數';
+          const crossHint = startObj.hour !== targetObj.hour ? '（分針經過 12，時針要進/退 1 大格喔！）' : '';
+          setFeedback('🧐', `目前是 ${formatKangHsuanTime(userM)}，從虛線${dirStr} ${Math.abs(state.deltaMinutes)} 分${crossHint}`, 'error');
+        }
+      }
+    }
+
+    // --- 答對與過關流程 ---
+    function onQuestionSuccess(msg) {
+      playSound('correct');
+      state.levelProgress += 1;
+      state.totalStars += 1;
+      state.combo += 1;
+      updateHeaderUI();
+
+      if (state.levelProgress >= QUESTIONS_PER_LEVEL) {
+        setFeedback('🎉', '太厲害了！完成本關全部 5 題！', 'success');
+        setTimeout(showLevelCelebration, 650);
+      } else {
+        setFeedback('🥳', `${msg}（還差 ${QUESTIONS_PER_LEVEL - state.levelProgress} 題過關）`, 'success');
+        document.getElementById('next-question-btn').classList.remove('hidden');
+        requestAnimationFrame(resizeClockToFit);
+      }
+    }
+
+    function nextQuestion() {
+      playSound('tick');
+      generateQuestion();
+    }
+
+    function showLevelCelebration() {
+      playSound('levelup');
+      const modal = document.getElementById('celebration-modal');
+      const trophy = document.getElementById('modal-trophy');
+      const title = document.getElementById('modal-title');
+      const desc = document.getElementById('modal-desc');
+      const primaryBtn = document.getElementById('modal-primary-btn');
+
+      if (state.level === 1) {
+        trophy.textContent = '🌟';
+        title.textContent = '第 1 關過關！';
+        desc.textContent = '你已經學會看懂鐘面「幾時幾分」和接近整點的陷阱囉！接下來換你動手撥鐘面！';
+        primaryBtn.textContent = '挑戰第 2 關：動手撥鐘面 🚀';
+      } else if (state.level === 2) {
+        trophy.textContent = '🎖️';
+        title.textContent = '第 2 關過關！';
+        desc.textContent = '撥指針又快又準！準備好挑戰康軒二上魔王關「會是幾時幾分」了嗎？';
+        primaryBtn.textContent = '挑戰第 3 關：會是幾時幾分 ⚡';
+      } else {
+        trophy.textContent = '🏆';
+        title.textContent = '康軒二上「幾時幾分」全破！';
+        desc.textContent = `全部三關通關！總共獲得 ${state.totalStars} 顆星星，段考一定拿滿分！`;
+        primaryBtn.textContent = '從第 1 關再練習一次 🔄';
+      }
+
+      spawnConfetti();
+      modal.classList.remove('hidden');
+    }
+
+    function spawnConfetti() {
+      const container = document.getElementById('confetti-container');
+      container.innerHTML = '';
+      const colors = ['#F59E0B', '#10B981', '#3B82F6', '#EC4899', '#8B5CF6'];
+      for (let i = 0; i < 30; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.left = `${Math.random() * 100}%`;
+        piece.style.backgroundColor = colors[i % colors.length];
+        piece.style.animationDelay = `${Math.random() * 0.5}s`;
+        container.appendChild(piece);
+      }
+    }
+
+    function handleModalPrimary() {
+      document.getElementById('celebration-modal').classList.add('hidden');
+      switchLevel(state.level < 3 ? state.level + 1 : 1);
+    }
+
+    function replayCurrentLevel() {
+      document.getElementById('celebration-modal').classList.add('hidden');
+      switchLevel(state.level);
+    }
+
+    function switchLevel(newLevel) {
+      playSound('tick');
+      state.level = newLevel;
+      state.levelProgress = 0;
+      document.getElementById('celebration-modal').classList.add('hidden');
+      generateQuestion();
+    }
+
+    // --- 初始化與視窗縮放監聽 ---
+    window.addEventListener('resize', resizeClockToFit);
+    window.onload = function () {
+      buildClockFace();
+      setupClockDragInteraction();
+      generateQuestion();
+      resizeClockToFit();
+    };
+  </script>
+</body>
+</html>
